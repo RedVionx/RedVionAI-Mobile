@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>RedVion AI (Mobile Optimized)</title>
+<link rel="manifest" href="manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("service-worker.js");
+  }
+</script>
+<style>
+/* CHATGPT INSPIRED DARK THEME */
+:root{
+  --bg: #202123;           /* Main Background (Very Dark Gray) */
+  --sidebar: #2D2F31;      /* Sidebar Background */
+  --panel: #343541;        /* Chat Message Background (GPT standard) */
+  --muted: #8E8E93;        /* Muted Text */
+  --accent: #10A37F;       /* Primary Accent (Teal/Green) */
+  --text-primary: #ECECEC; /* Near-White Text */
+  --bot: #40414F;          /* Bot message background */
+  --error: #DC3545;        /* Red for API errors */
+  --font-body: 'Inter', system-ui, sans-serif;
+  
+  /* BASE FONT SIZE DECREASED */
+  font-size: 15px; 
+}
+html,body{
+  height:100%;
+  margin:0;
+  background:var(--bg);
+  color:var(--text-primary);
+  font-family:var(--font-body);
+}
+
+/* General Layout & Transitions for Sidebar */
+.app{display:flex;height:100vh;gap:0;padding:0;box-sizing:border-box; transition: all 0.3s ease;}
+
+/* Sidebar */
+.sidebar{
+  width:220px; /* Reduced width */
+  background:var(--sidebar);
+  padding:10px; /* Reduced padding */
+  display:flex;flex-direction:column;gap:8px; /* Reduced gap */
+  box-shadow: 2px 0 5px rgba(0,0,0,0.2);
+  flex-shrink: 0;
+  transition: width 0.3s ease, padding 0.3s ease;
+}
+.sidebar.closed {
+    width: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+/* Sidebar Elements (Logo/Buttons) */
+.logo{display:flex;align-items:center;gap:8px} /* Reduced gap */
+.logo img{
+    width:32px; /* Reduced logo size */
+    height:32px;
+    border-radius:6px; /* Reduced border radius */
+    background:rgba(255,255,255,0.1); 
+    border: 1px solid var(--accent); 
+}
+.logo h1{font-size:14px;margin:0} /* Reduced font size */
+.side-btn{
+  background:rgba(255,255,255,0.05);
+  border:none;
+  color:var(--text-primary);
+  padding:8px 10px; /* Reduced padding */
+  border-radius:5px; /* Reduced border radius */
+  text-align:left;
+  cursor:pointer;
+  font-size:13px; /* Reduced font size */
+  transition:background 0.2s;
+}
+.side-btn:hover{ background:rgba(255,255,255,0.1); }
+.small{font-size:11px;color:var(--muted)} /* Reduced font size */
+.recent-list{margin-top:6px;overflow:auto;max-height:60vh;display:flex;flex-direction:column;gap:6px} /* Reduced spacing */
+
+/* Main Area */
+.main{
+  flex:1;display:flex;flex-direction:column;overflow:hidden;
+  background:var(--bg);
+}
+
+/* Header & New Right Toolbar */
+.header{
+  height:48px; /* Reduced height */
+  display:flex;
+  align-items:center;
+  padding:0 10px; /* Reduced padding */
+  background:var(--panel);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+.header h2{ margin-right: auto; font-size:16px; color:var(--text-primary)} /* Reduced font size */
+
+.sidebar-toggle-btn {
+    margin-right: 10px; /* Reduced margin */
+}
+
+.right-toolbar {
+    display: flex;
+    gap: 4px; /* Reduced gap for compact line alignment */
+    align-items: center;
+}
+
+.body{display:flex;flex:1;overflow:hidden}
+.chat-panel{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
+.chat-window{flex:1;padding:10px;overflow:auto;display:flex;flex-direction:column;gap:10px} /* Reduced padding/gap */
+
+/* Bubbles */
+.bubble{max-width:85%;padding:10px 12px;border-radius:6px;line-height:1.4;word-break:break-word; font-size: 14px;} /* Reduced padding/size */
+.user{ align-self:flex-end; background:var(--accent); color:white; }
+.ai{ align-self:flex-start; background:var(--panel); color:var(--text-primary); box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+.error-message { color: var(--error); font-weight: bold; }
+.thinking{align-self:flex-start;color:var(--accent);font-style:italic; font-size: 13px;}
+
+/* Tools/Input */
+.tool-btn, .icon-btn, .sidebar-toggle-btn{
+  background:var(--sidebar);
+  border:1px solid rgba(255,255,255,0.1);
+  padding:6px 8px; /* Reduced padding for smaller buttons */
+  border-radius:5px;
+  cursor:pointer;
+  color:var(--text-primary);
+  transition:background 0.2s, border-color 0.2s, color 0.2s;
+  font-size:13px; /* Reduced font size */
+}
+.tool-btn:hover, .icon-btn:hover, .sidebar-toggle-btn:hover{
+  background:rgba(255,255,255,0.1);
+  border-color:var(--accent);
+  color:var(--accent);
+}
+.input-area{ border-top:1px solid rgba(255,255,255,0.05); background:var(--bg); padding:10px; } /* Reduced padding */
+textarea.input{
+  border:1px solid rgba(255,255,255,0.1);
+  background:var(--sidebar);
+  color:var(--text-primary);
+  padding:8px; /* Reduced padding */
+  border-radius:6px;
+  font-size:14px; /* Reduced font size */
+}
+textarea.input:focus{
+  border-color:var(--accent);
+  box-shadow:0 0 5px rgba(16, 163, 127, 0.5);
+  outline:none;
+}
+
+/* Input Toolbar Icons (Microphone, Send, File, Image) */
+.input-area .icon-btn {
+    padding: 6px; /* Smaller icon buttons */
+    font-size: 16px; 
+}
+
+
+/* API POPUP BOX */
+#apiKeyPopup {
+    /* Use percentage width for mobile fit */
+    min-width: 90%; 
+    max-width: 95%;
+    padding: 15px; /* Reduced padding */
+}
+#apiKeyPopup h3 { font-size: 16px; }
+#apiKeyPopup input { padding: 8px; font-size: 13px; }
+#apiKeyPopup button { margin-top: 10px; padding: 8px 12px; font-size: 13px; }
+
+/* Modals */
+.modal{
+  max-width: 90%; /* Ensure fit on small screens */
+  padding: 12px; /* Reduced padding */
+}
+.modal h3{font-size: 16px;}
+
+/* Specific styles for small screens (Mobile View) */
+@media (max-width: 600px) {
+    .sidebar {
+        /* When closed, the sidebar should be truly hidden to maximize main area on mobile */
+        width: 0;
+        padding: 0;
+        position: absolute; /* Allow main content to take full width */
+        height: 100vh;
+        z-index: 20;
+    }
+
+    .sidebar.closed + .main {
+        width: 100vw;
+    }
+    
+    .logo h1 { font-size: 13px; }
+
+    /* Hide the 'Tools' label on the top right toolbar, only show icon */
+    .right-toolbar .tool-btn {
+        padding: 5px 7px;
+        font-size: 12px;
+    }
+}
+
+
+</style>
+</head>
+<body>
+<div id="startupAnimation" style="position:fixed;top:0;left:0;width:100%;height:100%;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;z-index:9999;color:var(--accent);font-size:20px;font-weight:bold;">
+  <div>RedVion-AI</div>
+  <div style="margin-top:10px;font-size:14px;color:var(--text-primary);">System Initialization...</div>
+</div>
+
+<div class="app">
+  <div class="sidebar closed" role="navigation" aria-label="Sidebar"> <div class="logo">
+      <img id="logoImage" src="RedVion.png" alt="RedVion Logo" title="RedVionLogo"/>
+      <div>
+        <h1>RedVion AI</h1>
+        <div class="small">Assistant</div>
+      </div>
+    </div>
+
+    <button class="side-btn" onclick="newChat()">➕ New Chat</button>
+    <button class="side-btn" onclick="openLib()">📚 Library</button>
+    <div style="margin-top:6px"><div class="small">Recent</div></div>
+    <div class="recent-list" id="recentList"></div>
+
+    <div style="flex:1"></div>
+    <button class="side-btn" onclick="openSettingsModal()">⚙️ Settings</button>
+    <button class="side-btn" onclick="deleteAllChats()">🗑 Clear Conversations</button>
+    <div class="small" style="text-align:center;margin-top:10px">v1.0 ShadowWalker</div>
+  </div>
+
+  <div class="main" role="main">
+    <div class="header">
+        <button class="icon-btn sidebar-toggle-btn" onclick="toggleSidebar()" title="Toggle Sidebar">☰</button>
+
+        <h2 id="chatTitle">New Chat</h2>
+
+        <div class="right-toolbar">
+            <button class="tool-btn" title="Image / Video Tools" onclick="openToolMenu()">🛠</button>
+            <button class="tool-btn" title="Attach files/audios" onclick="document.getElementById('fileInput').click()">＋</button>
+            <button class="tool-btn" title="Toggle voice" onclick="toggleTTS()">🔊</button>
+            <button class="tool-btn" title="Toggle API Key Input" onclick="toggleApiKeyPopup()">🔑</button>
+            <button class="tool-btn" title="Settings" onclick="openSettingsModal()">⚙️</button>
+        </div>
+    </div>
+
+    <div class="body">
+      <div class="chat-panel">
+        <div class="chat-window" id="chatWindow" aria-live="polite"></div>
+        
+        <div id="apiKeyPopup" style="display:none">
+            <h3>
+                API Key Configuration
+                <button class="close-btn" onclick="toggleApiKeyPopup()">✖</button>
+            </h3>
+            <p style="color:var(--muted); font-size:12px; margin-top:5px;">Enter your key to enable full AI functionality.</p>
+            <input type="password" id="apiKeyInput" placeholder="Enter your Gemini or OpenAI API Key">
+            <button onclick="saveApiKey()">Save and Authorize</button>
+            <button onclick="deleteApiKey()" style="background:#dc3545; margin-left:10px;">Delete Key</button>
+        </div>
+
+        <div class="input-area">
+          <input id="fileInput" type="file" style="display:none" multiple onchange="handleFiles(event)" />
+          <div style="flex:1;display:flex;flex-direction:column">
+            <textarea id="userInput" class="input" placeholder="Type a message..." rows="1"></textarea>
+            <div style="display:flex;justify-content:space-between;margin-top:6px;align-items:center">
+              <div style="display:flex;gap:4px"> <button class="icon-btn" title="Attach" onclick="document.getElementById('fileInput').click()">📎</button>
+                <button class="icon-btn" title="Image/Video Tools" onclick="promptImage()">🖼️</button>
+              </div>
+              <div style="display:flex;gap:4px;align-items:center"> <button class="icon-btn" title="Voice" onclick="startVoice()">🎤</button>
+                <button class="icon-btn" title="Send" onclick="send()">➤</button>
+              </div>
+            </div>
+            <div style="text-align:center;margin-top:4px;font-size:10px;color:var(--muted);"> © 2025 All rights reserved ShadowWalker
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="settingsModal" class="modal" style="display:none;">
+    <span class="close" onclick="closeSettingsModal()" style="float:right; cursor:pointer;">✖</span>
+    <h3>User Settings & Personalization</h3>
+    <p style="color:var(--muted); font-size:12px;">This information will be saved in RedVion's memory to personalize future responses.</p>
+    
+    <label for="nicknameInput" style="display:block; margin-top:10px; color:var(--text-primary); font-size:14px;">Nickname:</label>
+    <input type="text" id="nicknameInput" placeholder="How should the AI address you?" style="width:100%;padding:8px;border-radius:5px;margin-top:4px;background:var(--sidebar);border:1px solid rgba(255,255,255,0.1);color:var(--text-primary); font-size:14px;">
+
+    <label for="traitsInput" style="display:block; margin-top:10px; color:var(--text-primary); font-size:14px;">Personal Traits / Preferences:</label>
+    <textarea id="traitsInput" rows="3" placeholder="I am vegetarian, I love sci-fi, I need short answers..." style="width:100%;padding:8px;border-radius:5px;margin-top:4px;background:var(--sidebar);border:1px solid rgba(255,255,255,0.1);color:var(--text-primary); font-size:14px;"></textarea>
+
+    <button onclick="saveSettings()" style="margin-top:15px; width:100%;">Save Preferences</button>
+</div>
+
+<div id="libModal" class="modal" style="display:none;">
+  <span class="close" onclick="closeLib()" style="float:right; cursor:pointer;">✖</span>
+  <h3>Library — Data Access</h3>
+  <p style="color:var(--muted)">This area will display saved templates, snippets and resources.</p>
+</div>
+
+<div id="projModal" class="modal" style="display:none;">
+  <span class="close" onclick="closeProjects()" style="float:right; cursor:pointer;">✖</span>
+  <h3>Custom Prompts — Beta</h3>
+  <p style="color:var(--muted)">Create and manage reusable custom prompts here.</p>
+</div>
+
+<div id="toolsModal" class="modal" style="display:none;">
+  <span class="close" onclick="closeToolMenu()" style="float:right; cursor:pointer;">✖</span>
+  <h3>Tools</h3>
+  <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
+    <button onclick="promptImage()">Generate Image Asset</button>
+    <button onclick="promptVideo()">Generate Video (dev)</button>
+    <button onclick="openFileUploader()">Upload Files</button>
+  </div>
+</div>
+
+<script>
+/* ------------- CONFIG & State ------------- */
+let API_KEY = "";
+let chats = JSON.parse(localStorage.getItem('rv_chats_v2') || '[]');
+let current = { title: "New Chat", messages: [] };
+let ttsEnabled = false;
+let isThinking = false;
+let recognition; 
+
+const NICKNAME_KEY = 'rv_nickname';
+const TRAITS_KEY = 'rv_traits';
+
+/* Load API key and settings if they exist */
+(function(){
+  const storedKey = localStorage.getItem('rv_api_key');
+  if(storedKey){ 
+    API_KEY = storedKey; 
+    const keyInput = document.getElementById('apiKeyInput');
+    if (keyInput) keyInput.value = storedKey;
+  } else {
+    document.getElementById('apiKeyPopup').style.display = 'block';
+  }
+
+  const nickname = localStorage.getItem(NICKNAME_KEY);
+  const traits = localStorage.getItem(TRAITS_KEY);
+  if(nickname) document.getElementById('nicknameInput').value = nickname;
+  if(traits) document.getElementById('traitsInput').value = traits;
+})();
+
+/* ------------------- Core Chat & UI Functions ------------------- */
+const chatWindow = document.getElementById('chatWindow');
+const recentList = document.getElementById('recentList');
+const chatTitleEl = document.getElementById('chatTitle');
+const userInput = document.getElementById('userInput');
+const apiKeyPopup = document.getElementById('apiKeyPopup');
+
+function renderRecent(){
+  recentList.innerHTML="";
+  chats.slice().reverse().forEach((c,i)=>{
+    const idx = chats.length-1-i;
+    const div=document.createElement('div');
+    div.className='recent-item side-btn';
+    div.textContent=c.title;
+    div.onclick=()=>loadChat(idx);
+    recentList.appendChild(div);
+  });
+}
+renderRecent();
+
+function saveChats(){
+  localStorage.setItem('rv_chats_v2', JSON.stringify(chats));
+}
+
+function loadChat(idx){
+  current = JSON.parse(JSON.stringify(chats[idx]));
+  chatTitleEl.textContent = current.title;
+  renderMessages();
+}
+
+async function newChat(){
+  if(current.messages.length){
+    current.title = current.messages[0].content.slice(0,30) + '...';
+    chats.push(current);
+    saveChats();
+    renderRecent();
+  }
+  current = { title:"New Chat", messages:[] };
+  chatTitleEl.textContent = current.title;
+  renderMessages();
+}
+
+function renderMessages(){
+  chatWindow.innerHTML='';
+  for(const m of current.messages){
+    const div=document.createElement('div');
+    div.className = m.role==='user' ? 'bubble user' : 'bubble ai';
+    // Add specific style for the error message
+    if (m.content.includes("please check you api carefully")) {
+        div.innerHTML = `<span class="error-message">${m.content}</span>`;
+    } else {
+        div.textContent = m.content;
+    }
+    chatWindow.appendChild(div);
+  }
+  chatWindow.scrollTop=chatWindow.scrollHeight;
+}
+
+userInput.addEventListener('keydown',(e)=>{
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+});
+
+// --- UPDATED SEND FUNCTION (CORE CHAT MESSAGE) ---
+async function send(){
+  if(isThinking) return;
+  const text=userInput.value.trim();
+  if(!text) return;
+
+  if(!API_KEY){
+    alert("⚠️ Please configure your API Key to send messages.");
+    toggleApiKeyPopup(true);
+    return;
+  }
+  
+  current.messages.push({ role:'user', content:text });
+  renderMessages();
+  userInput.value='';
+  showThinking();
+
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  hideThinking();
+  
+  // Custom Response reflecting origin story
+  const error_msg = "AI will reply please check you api carefully. (Note: I am RedVion-AI, created by **AbdulRehman**, a **14-year-old boy from Pakistan**.)";
+  current.messages.push({ role:'assistant', content: error_msg });
+  renderMessages();
+}
+
+// --- UPDATED SHOW THINKING FUNCTION ---
+function showThinking(){
+  isThinking=true;
+  const d=document.createElement('div');
+  d.className='bubble thinking';
+  d.id='thinkingBubble';
+  d.textContent='RedVion is thinking... (Created by AbdulRehman, 14, Pakistan)'; 
+  chatWindow.appendChild(d);
+  chatWindow.scrollTop=chatWindow.scrollHeight;
+}
+function hideThinking(){
+  isThinking=false;
+  const el=document.getElementById('thinkingBubble');
+  if(el) el.remove();
+}
+
+/* ------------------- FUNCTIONAL UPDATES (MIC & IMAGE) ------------------- */
+
+// --- UPDATED START VOICE FUNCTION ---
+function startVoice() {
+    if (!('webkitSpeechRecognition' in window)) {
+        alert("🎤 Voice command requires a compatible browser (e.g., Chrome/Edge).");
+        return;
+    }
+    if (!API_KEY) {
+        alert("⚠️ Please configure your API Key before using voice input.");
+        toggleApiKeyPopup(true);
+        return;
+    }
+    
+    if (recognition) { recognition.stop(); }
+    recognition = new webkitSpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.lang = 'en-US';
+
+    recognition.onstart = function() { userInput.placeholder = ">> LISTENING..."; };
+    recognition.onerror = function(event) { 
+        userInput.placeholder = "Type a message..."; 
+        if (event.error === 'not-allowed') { alert('🎤 Microphone permission required.'); }
+    };
+    recognition.onresult = function(event) {
+        const transcript = event.results[0][0].transcript;
+        userInput.value = transcript;
+        userInput.placeholder = "Type a message...";
+        
+        current.messages.push({ role:'user', content: `[Voice Command]: ${transcript}` });
+        renderMessages();
+        showThinking();
+        setTimeout(() => {
+            hideThinking();
+            current.messages.push({ role:'assistant', content: "AI will reply please check you api carefully. (Note: I am RedVion-AI, created by **AbdulRehman**, a **14-year-old boy from Pakistan**.)" });
+            renderMessages();
+        }, 1500);
+    };
+    recognition.onend = function() { userInput.placeholder = "Type a message..."; };
+    recognition.start();
+}
+
+// --- UPDATED PROMPT IMAGE FUNCTION ---
+function promptImage() {
+    if (!API_KEY) {
+        alert("⚠️ Image Asset Generation requires API authorization.");
+        toggleApiKeyPopup(true);
+        return;
+    }
+    const promptText = prompt("Enter the image description:");
+
+    if (promptText) {
+        current.messages.push({ role: 'user', content: `[IMAGE REQUEST]: ${promptText}` });
+        renderMessages();
+        showThinking();
+        
+        setTimeout(() => {
+            hideThinking();
+            current.messages.push({ 
+                role: 'assistant', 
+                content: "AI will reply please check you api carefully. (Note: I am RedVion-AI, created by **AbdulRehman**, a **14-year-old boy from Pakistan**.)"
+            });
+            renderMessages();
+        }, 3000);
+    }
+}
+
+/* ------------------- Sidebar Toggle Function ------------------- */
+function toggleSidebar() {
+    const sidebar = document.querySelector('.sidebar');
+    // For small screens, this ensures the sidebar appears over the chat content
+    if (window.innerWidth <= 600) {
+        if (sidebar.classList.contains('closed')) {
+            sidebar.classList.remove('closed');
+            // Allow clicking outside the sidebar to close it on mobile
+            setTimeout(() => {
+                document.addEventListener('click', closeSidebarOnOutsideClick, true);
+            }, 100);
+        } else {
+            sidebar.classList.add('closed');
+            document.removeEventListener('click', closeSidebarOnOutsideClick, true);
+        }
+    } else {
+        sidebar.classList.toggle('closed');
+    }
+}
+
+function closeSidebarOnOutsideClick(event) {
+    const sidebar = document.querySelector('.sidebar');
+    if (!sidebar.contains(event.target) && !document.querySelector('.sidebar-toggle-btn').contains(event.target)) {
+        if (!sidebar.classList.contains('closed')) {
+            toggleSidebar();
+        }
+    }
+}
+
+/* ------------------- Modal & Key Management Functions ------------------- */
+function toggleApiKeyPopup(forceShow = false) {
+    if (forceShow || apiKeyPopup.style.display === 'none') {
+        apiKeyPopup.style.display = 'block';
+    } else {
+        apiKeyPopup.style.display = 'none';
+    }
+}
+
+function saveApiKey(){
+  API_KEY=document.getElementById("apiKeyInput").value.trim();
+  localStorage.setItem("rv_api_key",API_KEY);
+  toggleApiKeyPopup(false);
+  alert("✅ API key saved. AI authorized, but calls are currently failing. Check the chat window!");
+}
+function deleteApiKey(){
+  API_KEY="";
+  localStorage.removeItem("rv_api_key");
+  document.getElementById("apiKeyInput").value="";
+  toggleApiKeyPopup(false);
+  alert("🗑️ API key deleted. AI offline.");
+}
+function deleteAllChats(){
+  if(confirm("Delete all recent conversations?")){
+    chats=[];
+    saveChats();
+    renderRecent();
+    current={title:"New Chat", messages:[]};
+    renderMessages();
+  }
+}
+
+/* ------------------- Settings Functions ------------------- */
+function openSettingsModal(){ document.getElementById("settingsModal").style.display="block"; }
+function closeSettingsModal(){ document.getElementById("settingsModal").style.display="none"; }
+
+function saveSettings() {
+    const nickname = document.getElementById('nicknameInput').value.trim();
+    const traits = document.getElementById('traitsInput').value.trim();
+    localStorage.setItem(NICKNAME_KEY, nickname);
+    localStorage.setItem(TRAITS_KEY, traits);
+    closeSettingsModal();
+    alert("✅ Settings saved! The AI would normally use this, but its API call is failing.");
+}
+
+
+/* Generic Modal Functions (for other windows) */
+function openLib(){ document.getElementById("libModal").style.display="block"; }
+function closeLib(){ document.getElementById("libModal").style.display="none"; }
+function openProjects(){ document.getElementById("projModal").style.display="block"; }
+function closeProjects(){ document.getElementById("projModal").style.display="none"; }
+function openToolMenu(){ document.getElementById("toolsModal").style.display="block"; }
+function closeToolMenu(){ document.getElementById("toolsModal").style.display="none"; }
+
+
+/* Startup animation hide */
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    const anim = document.getElementById('startupAnimation');
+    if(anim) anim.style.display = 'none';
+  }, 1000);
+  
+  // Initialize sidebar state based on screen size
+  const sidebar = document.querySelector('.sidebar');
+  if (window.innerWidth <= 600) {
+      sidebar.classList.add('closed');
+  } else {
+      sidebar.classList.remove('closed'); // Keep open on desktop
+  }
+});
+
+/* Save chats on unload */
+window.addEventListener('beforeunload', async ()=>{
+  if(current.messages.length){
+    current.title = current.messages[0].content.slice(0,30) + '...';
+    chats.push(JSON.parse(JSON.stringify(current)));
+    saveChats();
+  }
+});
+
+/* Dummy functions for tools/file */
+function promptVideo(){ alert("🎞️ Video generation is currently disabled."); }
+function openFileUploader(){ alert("📂 File upload interface opened."); }
+function toggleTTS(){ ttsEnabled=!ttsEnabled; alert("🔊 TTS "+(ttsEnabled?"enabled":"disabled")); }
+function handleFiles(e){ alert(e.target.files.length+" file(s) selected."); }
+</script>
+</body>
+</html>
